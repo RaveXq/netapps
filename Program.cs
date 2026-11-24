@@ -1,21 +1,20 @@
 using System.Text;
 using IoTTelemetryLab.Data;
+using IoTTelemetryLab.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 Console.InputEncoding = Encoding.UTF8;
 Console.OutputEncoding = Encoding.UTF8;
-
-const int ReadingCount = 50;
-const double MinValue = 30;
-const double MaxValue = 120;
 
 // ===== ФАЗА 1. РЕЄСТРАЦІЯ СЛУЖБ =====
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddScoped<AppDbContext>(_ => new AppDbContext());
 builder.Services.AddScoped<ITelemetryRepository, TelemetryRepository>();
+builder.Services.Configure<TelemetrySettings>(builder.Configuration.GetSection("Telemetry"));
 
 // ===== ФАЗА 2. ПОБУДОВА =====
 
@@ -28,14 +27,16 @@ var services = scope.ServiceProvider;
 
 await services.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 var repository = services.GetRequiredService<ITelemetryRepository>();
+var settings = services.GetRequiredService<IOptions<TelemetrySettings>>().Value;
 
 // === Наповнення (лише якщо база порожня) ===
 if ((await repository.GetAllDevicesAsync()).Count == 0)
 {
     foreach (var name in new[] { "sensor-07", "sensor-12", "sensor-19" })
     {
-        var saved = await DeviceSeeder.SeedAsync(repository, name, ReadingCount, MinValue, MaxValue);
-        Console.WriteLine($"Створено '{name}'. Згенеровано: {ReadingCount}, збережено: {saved}");
+        var saved = await DeviceSeeder.SeedAsync(
+            repository, name, settings.ReadingCount, settings.MinValue, settings.MaxValue);
+        Console.WriteLine($"Створено '{name}'. Згенеровано: {settings.ReadingCount}, збережено: {saved}");
     }
 }
 
