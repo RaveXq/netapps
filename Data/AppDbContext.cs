@@ -1,23 +1,16 @@
 using IoTTelemetryLab.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace IoTTelemetryLab.Data;
 
 public class AppDbContext : DbContext
 {
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    {
+    }
+
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<TelemetryRecord> Records => Set<TelemetryRecord>();
-
-    protected override void OnConfiguring(DbContextOptionsBuilder options)
-    {
-        var dbPath = Path.Combine(AppContext.BaseDirectory, "iot_telemetry.db");
-
-        options.UseSqlite($"Data Source={dbPath}")
-            .LogTo(SqlCommandCounter.OnLog,
-                new[] { DbLoggerCategory.Database.Command.Name },
-                LogLevel.Information);
-    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

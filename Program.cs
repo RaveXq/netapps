@@ -1,9 +1,12 @@
 using System.Text;
 using IoTTelemetryLab.Data;
 using IoTTelemetryLab.Settings;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 Console.InputEncoding = Encoding.UTF8;
@@ -12,7 +15,18 @@ Console.OutputEncoding = Encoding.UTF8;
 // ===== ФАЗА 1. РЕЄСТРАЦІЯ СЛУЖБ =====
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddScoped<AppDbContext>(_ => new AppDbContext());
+
+var csb = new SqliteConnectionStringBuilder(
+    builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("Не знайдено ConnectionStrings:Default в appsettings.json"));
+csb.DataSource = Path.Combine(AppContext.BaseDirectory, csb.DataSource);
+
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseSqlite(csb.ConnectionString)
+    .LogTo(SqlCommandCounter.OnLog,
+        new[] { DbLoggerCategory.Database.Command.Name },
+        LogLevel.Information));
+
 builder.Services.AddScoped<ITelemetryRepository, TelemetryRepository>();
 builder.Services.Configure<TelemetrySettings>(builder.Configuration.GetSection("Telemetry"));
 
