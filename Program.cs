@@ -1,54 +1,73 @@
 using System.Text;
-using IoTTelemetryLab;
 using IoTTelemetryLab.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
-// Щоб кирилиця коректно вводилась і виводилась у консолі Windows
-Console.InputEncoding = Encoding.Unicode;
+Console.InputEncoding = Encoding.UTF8;
 Console.OutputEncoding = Encoding.UTF8;
 
-using var context = new AppDbContext();
+const int ReadingCount = 50;
+const double MinValue = 30;
+const double MaxValue = 120;
 
-Console.WriteLine("Лабораторна робота 3");
-FillDb.Seed(context);
+// ===== ФАЗА 1. РЕЄСТРАЦІЯ СЛУЖБ =====
 
-while (true)
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddScoped<AppDbContext>(_ => new AppDbContext());
+builder.Services.AddScoped<ITelemetryRepository, TelemetryRepository>();
+
+// ===== ФАЗА 2. ПОБУДОВА =====
+
+using var host = builder.Build();
+
+// ===== ФАЗА 3. ВИКОРИСТАННЯ =====
+
+using var scope = host.Services.CreateScope();
+var services = scope.ServiceProvider;
+
+await services.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+var repository = services.GetRequiredService<ITelemetryRepository>();
+
+// === Наповнення (лише якщо база порожня) ===
+if ((await repository.GetAllDevicesAsync()).Count == 0)
 {
-    Console.WriteLine("\n1 - додати сенсор");
-    Console.WriteLine("2 - переглянути покази сенсора");
-    Console.WriteLine("3 - перейменувати сенсор");
-    Console.WriteLine("4 - видалити сенсор та його покази");
-    Console.WriteLine("5 - видалити покази за умовою");
-    Console.WriteLine("6 - індивідуальне завдання: відсоток показів вище 85 дБ за джерелом");
-    Console.WriteLine("0 - вихід");
-    Console.Write("Оберіть дію: ");
-    var choice = Console.ReadLine()?.Trim();
-
-    switch (choice)
+    foreach (var name in new[] { "sensor-07", "sensor-12", "sensor-19" })
     {
-        case "1":
-            FillDb.AddDevice(context);
-            break;
-        case "2":
-            CrudRead.Run(context);
-            break;
-        case "3":
-            CrudUpdate.Run(context);
-            break;
-        case "4":
-            CrudDelete.Run(context);
-            break;
-        case "5":
-            CrudConditionalDelete.Run(context);
-            break;
-        case "6":
-            IndividualTask.Run(context);
-            break;
-        case "0":
-        case "":
-        case null:
-            return;
-        default:
-            Console.WriteLine("Невідома дія.");
-            break;
+        var saved = await DeviceSeeder.SeedAsync(repository, name, ReadingCount, MinValue, MaxValue);
+        Console.WriteLine($"Створено '{name}'. Згенеровано: {ReadingCount}, збережено: {saved}");
     }
 }
+
+// === Демонстрація 1: N+1, окремий запит на кожен пристрій ===
+Console.WriteLine("\n--- N+1 ---");
+SqlCommandCounter.Reset();
+var devices = await repository.GetAllDevicesAsync();
+foreach (var d in devices)
+{
+    var count = await repository.CountRecordsAsync(d.Id);
+    Console.WriteLine($"  {d.Name}: {count}");
+}
+Console.WriteLine($"  SQL-команд: {SqlCommandCounter.Count}");
+
+// === Демонстрація 2: проєкція, той самий результат одним запитом ===
+Console.WriteLine("\n--- Проєкція ---");
+SqlCommandCounter.Reset();
+var summaries = await repository.GetSummariesAsync();
+foreach (var s in summaries)
+{
+    Console.WriteLine($"  {s.Name}: {s.RecordsCount}");
+}
+Console.WriteLine($"  SQL-команд: {SqlCommandCounter.Count}");
+
+// === Демонстрація 3: Include, пристрій разом з усіма показами ===
+Console.WriteLine("\n--- Include ---");
+SqlCommandCounter.Reset();
+var withRecords = await repository.GetDeviceWithRecordsAsync(summaries[0].Id);
+Console.WriteLine($"  '{withRecords?.Name}': показів {withRecords?.Records.Count}, SQL-команд: {SqlCommandCounter.Count}");
+
+// === Демонстрація 4: CRUD на тимчасовому пристрої (стан бази не змінюється) ===
+Console.WriteLine("\n--- CRUD ---");
+var temp = await repository.AddDeviceAsync("temp-sensor");
+await repository.RenameDeviceAsync(temp.Id, "temp-sensor-renamed");
+Console.WriteLine($"  Видалено: {await repository.DeleteDeviceAsync(temp.Id)}");
