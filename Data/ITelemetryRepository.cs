@@ -14,4 +14,9 @@ public interface ITelemetryRepository
 
     Task<bool> RenameDeviceAsync(int id, string newName, CancellationToken ct = default);
     Task<bool> DeleteDeviceAsync(int id, CancellationToken ct = default);
+
+    Task<NoiseSourceStatistics> GetNoiseSourceStatisticsAsync(string source, double threshold,
+        CancellationToken ct = default);
+    Task<Device?> GetDeviceWithFilteredReadingsAsync(int id, string source, double threshold,
+        CancellationToken ct = default);
 }

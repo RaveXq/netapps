@@ -74,4 +74,28 @@ public class TelemetryRepository : ITelemetryRepository
         await _context.SaveChangesAsync(ct);
         return true;
     }
+
+    public async Task<NoiseSourceStatistics> GetNoiseSourceStatisticsAsync(string source, double threshold,
+        CancellationToken ct = default)
+    {
+        var query = _context.Records.Where(r => r.Source == source);
+        var total = await query.CountAsync(ct);
+        if (total == 0)
+        {
+            return new NoiseSourceStatistics(0, 0, 0);
+        }
+
+        var aboveThreshold = await query.CountAsync(r => r.Value > threshold, ct);
+        var percentage = 100.0 * aboveThreshold / total;
+        return new NoiseSourceStatistics(total, aboveThreshold, percentage);
+    }
+
+    public async Task<Device?> GetDeviceWithFilteredReadingsAsync(int id, string source, double threshold,
+        CancellationToken ct = default)
+        => await _context.Devices
+            .Include(d => d.Records
+                .Where(r => r.Source == source && r.Value > threshold)
+                .OrderByDescending(r => r.Value))
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == id, ct);
 }

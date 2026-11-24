@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-Console.InputEncoding = Encoding.UTF8;
+Console.InputEncoding = Encoding.Unicode;
 Console.OutputEncoding = Encoding.UTF8;
 
 // ===== ФАЗА 1. РЕЄСТРАЦІЯ СЛУЖБ =====
@@ -86,3 +86,48 @@ Console.WriteLine("\n--- CRUD ---");
 var temp = await repository.AddDeviceAsync("temp-sensor");
 await repository.RenameDeviceAsync(temp.Id, "temp-sensor-renamed");
 Console.WriteLine($"  Видалено: {await repository.DeleteDeviceAsync(temp.Id)}");
+
+Console.WriteLine("\n--- Індивідуальне завдання ---");
+const double Threshold = 85;
+
+Console.Write("Джерело шуму (вентилятор, двигун, фон): ");
+var source = Console.ReadLine()?.Trim().ToLowerInvariant();
+if (source != "вентилятор" && source != "двигун" && source != "фон")
+{
+    Console.WriteLine("  Введіть одне з джерел: вентилятор, двигун, фон.");
+    return;
+}
+
+Console.WriteLine("\n--- Завдання А ---");
+var statistics = await repository.GetNoiseSourceStatisticsAsync(source, Threshold);
+if (statistics.Total == 0)
+{
+    Console.WriteLine("  Немає даних для обраного джерела.");
+}
+else
+{
+    Console.WriteLine($"  Джерело: {source}");
+    Console.WriteLine($"  Показів вище {Threshold} дБ: {statistics.AboveThreshold} з {statistics.Total} ({statistics.Percentage:F2}%).");
+}
+
+Console.WriteLine("\n--- Завдання Б ---");
+SqlCommandCounter.Reset();
+var filteredDevice = await repository.GetDeviceWithFilteredReadingsAsync(summaries[0].Id, source, Threshold);
+if (filteredDevice is null)
+{
+    Console.WriteLine("  Датчик не знайдено.");
+}
+else
+{
+    Console.WriteLine($"  '{filteredDevice.Name}': покази джерела «{source}» вище {Threshold} дБ");
+    if (filteredDevice.Records.Count == 0)
+    {
+        Console.WriteLine("  Немає показів за заданою умовою.");
+    }
+
+    foreach (var r in filteredDevice.Records)
+    {
+        Console.WriteLine($"  {r.Timestamp:yyyy-MM-dd HH:mm:ss}  {r.Value:F2} дБ");
+    }
+}
+Console.WriteLine($"  SQL-команд: {SqlCommandCounter.Count}");
