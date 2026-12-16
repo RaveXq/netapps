@@ -1,0 +1,70 @@
+@host = http://localhost:5080
+
+### 1. Список пристроїв
+GET {{host}}/api/devices
+
+### 2. Один пристрій
+GET {{host}}/api/devices/1
+
+### 3. Неіснуючий пристрій (404 з методу)
+GET {{host}}/api/devices/9999
+
+### 4. Некоректний Id (404 від маршрутизації: обмеження :int)
+GET {{host}}/api/devices/abc
+
+### 5. Створення пристрою (201 + заголовок Location)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "sensor-new" }
+
+### 6. Дублікат назви (409)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "sensor-new" }
+
+### 7. Порожня назва (400)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "   " }
+
+### 8. Перейменування (204); підставте Id зі створеного вище
+PUT {{host}}/api/devices/4
+Content-Type: application/json
+
+{ "name": "sensor-new-renamed" }
+
+### 9. Покази пристрою, останні 5
+GET {{host}}/api/devices/1/readings?take=5
+
+### 10. Додавання показу (201)
+POST {{host}}/api/devices/1/readings
+Content-Type: application/json
+
+{ "value": 25.5 }
+
+### 11. Показ для неіснуючого пристрою (404)
+POST {{host}}/api/devices/9999/readings
+Content-Type: application/json
+
+{ "value": 25.5 }
+
+### 12. Видалення пристрою (204), потім повторно (404)
+DELETE {{host}}/api/devices/4
+
+### 13. Коротке замикання Middleware
+GET {{host}}/ping
+
+### Варіант 5: відсоток показів джерела «двигун» вище 85 дБ
+GET {{host}}/api/stats/sources/exceedance?source=двигун&threshold=85
+
+### Варіант 5: покази джерела «двигун» вище 85 дБ за спаданням
+GET {{host}}/api/devices/1/readings/by-source?source=двигун&above=85
+
+### Неіснуючий пристрій (404)
+GET {{host}}/api/devices/9999/readings/by-source?source=двигун&above=85
+
+### Джерело без підхожих показів (200, Count = 0)
+GET {{host}}/api/devices/1/readings/by-source?source=двигун&above=120

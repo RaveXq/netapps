@@ -46,9 +46,6 @@ public class TelemetryRepository : ITelemetryRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == id, ct);
 
-    public async Task<int> CountRecordsAsync(int deviceId, CancellationToken ct = default)
-        => await _context.Records.CountAsync(r => r.DeviceId == deviceId, ct);
-
     public async Task<List<DeviceSummary>> GetSummariesAsync(CancellationToken ct = default)
         => await _context.Devices
             .OrderBy(d => d.Id)
@@ -75,7 +72,7 @@ public class TelemetryRepository : ITelemetryRepository
         return true;
     }
 
-    public async Task<NoiseSourceStatistics> GetNoiseSourceStatisticsAsync(string source, double threshold,
+    public async Task<NoiseSourceStatistics> GetNoiseSourceStatisticsAsync(string? source, double threshold,
         CancellationToken ct = default)
     {
         var query = _context.Records.Where(r => r.Source == source);
@@ -90,7 +87,7 @@ public class TelemetryRepository : ITelemetryRepository
         return new NoiseSourceStatistics(total, aboveThreshold, percentage);
     }
 
-    public async Task<Device?> GetDeviceWithFilteredReadingsAsync(int id, string source, double threshold,
+    public async Task<Device?> GetDeviceWithFilteredReadingsAsync(int id, string? source, double threshold,
         CancellationToken ct = default)
         => await _context.Devices
             .Include(d => d.Records
@@ -98,4 +95,50 @@ public class TelemetryRepository : ITelemetryRepository
                 .OrderByDescending(r => r.Value))
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == id, ct);
+
+    public async Task<bool> DeviceExistsAsync(int id, CancellationToken ct = default)
+        => await _context.Devices.AnyAsync(d => d.Id == id, ct);
+
+    public async Task<bool> DeviceNameExistsAsync(string name, int? exceptId = null,
+        CancellationToken ct = default)
+    {
+        var query = _context.Devices.Where(d => d.Name == name);
+
+        if (exceptId is not null)
+        {
+            query = query.Where(d => d.Id != exceptId.Value);   // не вважати конфліктом сам пристрій
+        }
+
+        return await query.AnyAsync(ct);
+    }
+
+    public async Task<DeviceSummary?> GetSummaryAsync(int id, CancellationToken ct = default)
+        => await _context.Devices
+            .Where(d => d.Id == id)
+            .Select(d => new DeviceSummary(d.Id, d.Name, d.Records.Count))
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<List<TelemetryRecord>> GetReadingsAsync(int deviceId, int take,
+        CancellationToken ct = default)
+        => await _context.Records
+            .AsNoTracking()
+            .Where(r => r.DeviceId == deviceId)
+            .OrderByDescending(r => r.Timestamp)
+            .Take(take)
+            .ToListAsync(ct);
+
+    public async Task<TelemetryRecord?> GetReadingAsync(int deviceId, int readingId,
+        CancellationToken ct = default)
+        => await _context.Records
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.DeviceId == deviceId && r.Id == readingId, ct);
+
+    public async Task<TelemetryRecord> AddReadingAsync(int deviceId, double value, DateTime timestamp,
+        CancellationToken ct = default)
+    {
+        var record = new TelemetryRecord { DeviceId = deviceId, Value = value, Timestamp = timestamp };
+        _context.Records.Add(record);
+        await _context.SaveChangesAsync(ct);   // після збереження record.Id заповнено
+        return record;
+    }
 }
