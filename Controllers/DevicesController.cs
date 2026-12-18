@@ -1,27 +1,30 @@
 using IoTTelemetryLab.Contracts;
 using IoTTelemetryLab.Data;
 using IoTTelemetryLab.Models;
+using IoTTelemetryLab.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IoTTelemetryLab.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]   // будь-який автентифікований користувач
 public class DevicesController : ControllerBase
 {
     private readonly ITelemetryRepository _repository;
+    private readonly ILogger<DevicesController> _logger;
 
-    public DevicesController(ITelemetryRepository repository)
+    public DevicesController(ITelemetryRepository repository, ILogger<DevicesController> logger)
     {
         _repository = repository;
+        _logger = logger;
     }
 
-    // GET api/devices
     [HttpGet]
     public async Task<ActionResult<List<DeviceSummary>>> GetAll(CancellationToken ct)
         => await _repository.GetSummariesAsync(ct);
 
-    // GET api/devices/5
     [HttpGet("{id:int}")]
     public async Task<ActionResult<DeviceSummary>> GetById(int id, CancellationToken ct)
     {
@@ -30,54 +33,58 @@ public class DevicesController : ControllerBase
         return summary;
     }
 
-    // POST api/devices      тіло: { "name": "sensor-21" }
     [HttpPost]
+    [Authorize(Roles = Roles.Admin)]   // додатково: лише адміністратор
     public async Task<ActionResult<DeviceSummary>> Create(DeviceNameRequest request, CancellationToken ct)
     {
-        var name = request.Name?.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return BadRequest("Назва пристрою не може бути порожньою.");
-        }
+        var name = request.Name.Trim();
 
         if (await _repository.DeviceNameExistsAsync(name, ct: ct))
         {
-            return Conflict($"Пристрій '{name}' уже існує.");
+            _logger.LogWarning("Спроба створити пристрій із наявною назвою {DeviceName}", name);
+            return Problem(
+                title: "Конфлікт даних",
+                detail: $"Пристрій '{name}' уже існує.",
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         var device = await _repository.AddDeviceAsync(name, ct);
-        var response = new DeviceSummary(device.Id, device.Name, 0);
+        _logger.LogInformation("Створено пристрій {DeviceId} з назвою {DeviceName}", device.Id, device.Name);
 
-        // 201 Created + заголовок Location: /api/devices/{id}
-        return CreatedAtAction(nameof(GetById), new { id = device.Id }, response);
+        return CreatedAtAction(nameof(GetById), new { id = device.Id },
+            new DeviceSummary(device.Id, device.Name, 0));
     }
 
-    // PUT api/devices/5     тіло: { "name": "new-name" }
     [HttpPut("{id:int}")]
+    [Authorize(Roles = Roles.Admin)]   // додатково: лише адміністратор
     public async Task<IActionResult> Rename(int id, DeviceNameRequest request, CancellationToken ct)
     {
-        var name = request.Name?.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return BadRequest("Назва пристрою не може бути порожньою.");
-        }
+        var name = request.Name.Trim();
 
         if (await _repository.DeviceNameExistsAsync(name, id, ct))
         {
-            return Conflict($"Пристрій '{name}' уже існує.");
+            _logger.LogWarning("Спроба перейменувати пристрій {DeviceId} у наявну назву {DeviceName}", id, name);
+            return Problem(
+                title: "Конфлікт даних",
+                detail: $"Пристрій '{name}' уже існує.",
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         var found = await _repository.RenameDeviceAsync(id, name, ct);
         if (!found) return NotFound();
+
+        _logger.LogInformation("Пристрій {DeviceId} перейменовано на {DeviceName}", id, name);
         return NoContent();
     }
 
-    // DELETE api/devices/5
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = Roles.Admin)]   // додатково: лише адміністратор
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
         var deleted = await _repository.DeleteDeviceAsync(id, ct);
         if (!deleted) return NotFound();
-        return NoContent();   // покази видаляються каскадом (ЛР3)
+
+        _logger.LogInformation("Видалено пристрій {DeviceId} разом з його показами", id);
+        return NoContent();
     }
 }

@@ -11,6 +11,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<TelemetryRecord> Records => Set<TelemetryRecord>();
+    public DbSet<AppUser> Users => Set<AppUser>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,5 +29,13 @@ public class AppDbContext : DbContext
             .HasOne(r => r.Device)
             .WithMany(d => d.Records)
             .HasForeignKey(r => r.DeviceId);
+
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.Property(u => u.UserName).IsRequired().HasMaxLength(50);
+            entity.Property(u => u.Role).IsRequired().HasMaxLength(20);
+            entity.Property(u => u.Scope).HasMaxLength(200);
+            entity.HasIndex(u => u.UserName).IsUnique();   // два користувачі з однаковим іменем неможливі на рівні бази
+        });
     }
 }

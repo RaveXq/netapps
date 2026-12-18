@@ -1,12 +1,14 @@
 // Controllers/StatsController.cs
 using IoTTelemetryLab.Data;
 using IoTTelemetryLab.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IoTTelemetryLab.Controllers;
 
 [ApiController]
 [Route("api/stats")]
+[Authorize]
 public class StatsController : ControllerBase
 {
     private readonly ITelemetryRepository _repository;
